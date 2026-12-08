@@ -103,6 +103,11 @@ try {
     const html = (await card.text()).replace(/<!-- -->/g, "")
     check("karta hosta: sazba a splatnost", card.status === 200 && html.includes("Nevratná sazba") && html.includes("Uhraďte prosím do"), String(card.status))
     check("karta hosta: žádné zástupné telefonní číslo", !html.includes("777 000 000"))
+    check(
+      "karta hosta: IBAN z BANK_IBAN, žádný zástupný účet",
+      !html.includes("CZ00 0000") && (!env.BANK_IBAN || html.includes(env.BANK_IBAN.trim())),
+      env.BANK_IBAN ? "" : "BANK_IBAN v QA env chybí"
+    )
 
     const s = await book(day(44), day(47), "standard", "std")
     const { data: srow } = await admin

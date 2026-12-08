@@ -4,6 +4,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server';
 import { sendAdminPaymentOverdueEmail, sendPaymentReminderEmail } from '@/lib/email';
 import { addDays, nightsBetween, todayPrague } from '@/lib/booking-engine/dates';
 import { isRateType } from '@/lib/booking-engine/rates';
+import { getBankDetails } from '@/lib/bank';
 
 // Build nemá routu renderovat staticky (DynamicServerError → falešný řádek v cron_runs, Vibekodex SHIP-04)
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,6 @@ export const maxDuration = 60;
  * Rezervaci neruší — zrušení v FDM web zatím neumí, rozhoduje správce.
  * Odeslané upomínky v bookings.payment_reminders_sent ('7d', '1d', 'overdue').
  */
-const BANK_IBAN = process.env.BANK_IBAN ?? '';
-const BANK_NAME = process.env.BANK_NAME ?? 'Pod Zlatým návrším s.r.o.';
 
 function pragueHour(now: Date): number {
   return Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Prague', hour: '2-digit', hour12: false }));
@@ -34,7 +33,8 @@ async function handler(req: NextRequest) {
   if (hour < 8 || hour >= 20) {
     return NextResponse.json({ ok: true, processed: 0, sent: 0, skipped: 0, note: `mimo denní dobu (${hour} h)` });
   }
-  if (!BANK_IBAN) {
+  const bank = getBankDetails();
+  if (!bank) {
     // Bez účtu nemá upomínka smysl — chybu nechat vybouchnout (plausible-env-fallback)
     return NextResponse.json({ error: 'Chybí BANK_IBAN' }, { status: 500 });
   }
@@ -82,8 +82,8 @@ async function handler(req: NextRequest) {
       currency: (b.currency as string) ?? 'EUR',
       rate,
       confirmationToken: b.confirmation_token as string,
-      bankIban: BANK_IBAN,
-      bankName: BANK_NAME,
+      bankIban: bank.iban,
+      bankName: bank.name,
       reference,
       locale: locale as 'cs' | 'en' | 'pl',
     };

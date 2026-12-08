@@ -13,8 +13,7 @@ import {
 } from '@/lib/forms/validation';
 import { validateEmailDeliverable } from '@/lib/forms/validation.server';
 
-const BANK_IBAN = process.env.BANK_IBAN ?? 'CZ00 0000 0000 0000 0000 0000';
-const BANK_NAME = process.env.BANK_NAME ?? 'Pod Zlatým návrším s.r.o.';
+import { getBankDetails } from '@/lib/bank';
 
 const ERR = {
   cs: {
@@ -26,6 +25,7 @@ const ERR = {
     tooManyGuests: (n: number) => `Apartmán je nejvýše pro ${n} ${n === 1 ? 'osobu' : n <= 4 ? 'osoby' : 'osob'}`,
     createFailed: null as string | null,
     internal: 'Interní chyba serveru',
+    paymentUnavailable: 'Online rezervace je dočasně nedostupná. Napište nám prosím na info@podzlatymnavrsim.cz.',
   },
   en: {
     missingField: 'A required field is missing',
@@ -36,6 +36,7 @@ const ERR = {
     tooManyGuests: (n: number) => `The apartment sleeps at most ${n} ${n === 1 ? 'guest' : 'guests'}`,
     createFailed: 'The reservation could not be created' as string | null,
     internal: 'Internal server error',
+    paymentUnavailable: 'Online booking is temporarily unavailable. Please write to us at info@podzlatymnavrsim.cz.',
   },
   pl: {
     missingField: 'Brak wymaganego pola',
@@ -46,6 +47,7 @@ const ERR = {
     tooManyGuests: (n: number) => `Apartament mieści maksymalnie ${n} ${n === 1 ? 'osobę' : n <= 4 ? 'osoby' : 'osób'}`,
     createFailed: 'Nie udało się utworzyć rezerwacji' as string | null,
     internal: 'Wewnętrzny błąd serwera',
+    paymentUnavailable: 'Rezerwacja online jest chwilowo niedostępna. Prosimy o kontakt: info@podzlatymnavrsim.cz.',
   },
 };
 
@@ -69,6 +71,10 @@ export async function POST(req: NextRequest) {
         { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec ?? 600) } }
       );
     }
+
+    // Bez účtu host nemá kam zaplatit — nic nezakládat (ani v FDM), ať chyba nezůstane skrytá
+    const bank = getBankDetails();
+    if (!bank) return NextResponse.json({ error: e.paymentUnavailable }, { status: 503 });
 
     const body = await req.json();
     const { apartmentId, checkIn, checkOut, guests, gdprConsent } = body;
@@ -221,8 +227,8 @@ export async function POST(req: NextRequest) {
         currency: price.currency,
         rate: offer,
         confirmationToken: booking.confirmationToken,
-        bankIban: BANK_IBAN,
-        bankName: BANK_NAME,
+        bankIban: bank.iban,
+        bankName: bank.name,
         reference,
         locale,
       }),

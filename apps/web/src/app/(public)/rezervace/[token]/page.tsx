@@ -8,6 +8,7 @@ import { getRentalApartmentBySlug, getApartmentBySlugDB, localizeApartment, layo
 import type { Locale } from '@/lib/i18n';
 import { getApartmentHeroImage } from '@/data/apartment-images';
 import { generatePaymentQR } from '@/lib/qr';
+import { getBankDetails } from '@/lib/bank';
 import { formatMoney } from '@/lib/booking-engine/money';
 import { formatDay, formatDue, isRateType, RATE_TEXTS, rateTerms } from '@/lib/booking-engine/rates';
 import { RENTAL_EMAIL, RENTAL_PHONE, telHref } from '@/data/rental-contact';
@@ -69,8 +70,6 @@ function fmtShort(d: string, locale: Locale) {
   return `${date.getDate()}. ${date.toLocaleDateString('cs-CZ', { month: 'long' })}`;
 }
 
-const BANK_IBAN   = process.env.BANK_IBAN  ?? 'CZ00 0000 0000 0000 0000 0000';
-const BANK_NAME   = process.env.BANK_NAME  ?? 'Pod Zlatým návrším s.r.o.';
 const CONTACT_EMAIL = RENTAL_EMAIL;
 
 /** Splatnost na kartě (DEC-046) */
@@ -123,6 +122,7 @@ export default async function BookingTokenPage({ params }: Props) {
         amount: 'Částka',
         message: 'Zpráva',
         qr: 'QR platba',
+        bankMissing: 'Platební údaje teď nejde zobrazit. Napište nám prosím, pošleme vám je e-mailem:',
         afterPayment: 'Po odeslání platby vám zašleme potvrzení na',
         questions: 'Máte otázky?',
         paidTitle: 'Platba přijata · Rezervace potvrzena',
@@ -153,6 +153,7 @@ export default async function BookingTokenPage({ params }: Props) {
         amount: 'Amount',
         message: 'Payment reference',
         qr: 'QR payment',
+        bankMissing: 'Payment details cannot be shown right now. Please write to us and we will email them to you:',
         afterPayment: 'Once you have sent the payment, we will send a confirmation to',
         questions: 'Any questions?',
         paidTitle: 'Payment received · Reservation confirmed',
@@ -183,6 +184,7 @@ export default async function BookingTokenPage({ params }: Props) {
         amount: 'Kwota',
         message: 'Tytuł przelewu',
         qr: 'Płatność kodem QR',
+        bankMissing: 'Danych do płatności nie można teraz wyświetlić. Prosimy o wiadomość, prześlemy je e-mailem:',
         afterPayment: 'Po wysłaniu płatności prześlemy potwierdzenie na adres',
         questions: 'Mają Państwo pytania?',
         paidTitle: 'Płatność otrzymana · Rezerwacja potwierdzona',
@@ -209,11 +211,12 @@ export default async function BookingTokenPage({ params }: Props) {
   const amountStr   = amountCZK.toFixed(2) + (currency === 'EUR' ? ' EUR' : '');
 
   // QR kód pro platbu (pouze pending)
+  const bank = isPending ? getBankDetails() : null;
   let qrDataUrl: string | null = null;
-  if (isPending) {
+  if (bank) {
     try {
       qrDataUrl = await generatePaymentQR({
-        iban: BANK_IBAN,
+        iban: bank.iban,
         amount: amountCZK,
         currency,
         message: reference,
@@ -378,23 +381,37 @@ export default async function BookingTokenPage({ params }: Props) {
               </div>
             </div>
 
+            {/* Bez BANK_IBAN žádné zástupné číslo účtu — host napíše a údaje dostane e-mailem */}
+            {!bank && (
+              <div className="px-5 py-3.5 bg-red-50 border-b border-red-100">
+                <p className="text-[11px] text-red-700 leading-relaxed">
+                  {t.bankMissing}{' '}
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-red-900">{CONTACT_EMAIL}</a>
+                </p>
+              </div>
+            )}
+
             {/* QR kód + údaje */}
             <div className="flex gap-0 divide-x divide-[#0B1626]/6">
               {/* Platební údaje */}
               <div className="flex-1 divide-y divide-[#0B1626]/5">
-                <div className="flex items-center justify-between px-5 py-3.5">
-                  <div>
-                    <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-0.5">{t.recipient}</p>
-                    <p className="text-sm text-[#0B1626]">{BANK_NAME}</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between px-5 py-3.5">
-                  <div>
-                    <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-0.5">IBAN</p>
-                    <p className="text-sm text-[#0B1626] font-mono">{BANK_IBAN}</p>
-                  </div>
-                  <CopyButton locale={locale} value={BANK_IBAN.replace(/\s/g,'')} />
-                </div>
+                {bank && (
+                  <>
+                    <div className="flex items-center justify-between px-5 py-3.5">
+                      <div>
+                        <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-0.5">{t.recipient}</p>
+                        <p className="text-sm text-[#0B1626]">{bank.name}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between px-5 py-3.5">
+                      <div>
+                        <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-0.5">IBAN</p>
+                        <p className="text-sm text-[#0B1626] font-mono">{bank.iban}</p>
+                      </div>
+                      <CopyButton locale={locale} value={bank.iban.replace(/\s/g, '')} />
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between px-5 py-3.5">
                   <div>
                     <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-0.5">{t.amount}</p>
