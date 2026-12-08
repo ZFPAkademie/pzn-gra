@@ -11,6 +11,8 @@ import { fdmGetAvailability, fdmGetPricing, fdmGetRestrictions, isFdmConfigured 
 
 export const FDM_HORIZON_DAYS = 365;
 export const FDM_STANDARD_RATE_ID = 1;
+/** Non-Refundable Rate v FDM (FDM_INTEGRATION_REFERENCE.md) — rezervace s nevratnou sazbou z webu (DEC-046) */
+export const FDM_NONREFUNDABLE_RATE_ID = 2;
 export const FDM_CURRENCY = 'EUR';
 
 const CHUNK_DAYS = 92; // FDM formulář volá i celý rok najednou; dávky kvůli velikosti odpovědi

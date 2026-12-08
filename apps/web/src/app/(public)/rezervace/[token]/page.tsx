@@ -9,6 +9,8 @@ import type { Locale } from '@/lib/i18n';
 import { getApartmentHeroImage } from '@/data/apartment-images';
 import { generatePaymentQR } from '@/lib/qr';
 import { formatMoney } from '@/lib/booking-engine/money';
+import { formatDay, formatDue, isRateType, RATE_TEXTS, rateTerms } from '@/lib/booking-engine/rates';
+import { RENTAL_EMAIL, RENTAL_PHONE, telHref } from '@/data/rental-contact';
 import { CopyButton } from './copy-button';
 import { MessagesThread } from './messages-thread';
 
@@ -69,8 +71,14 @@ function fmtShort(d: string, locale: Locale) {
 
 const BANK_IBAN   = process.env.BANK_IBAN  ?? 'CZ00 0000 0000 0000 0000 0000';
 const BANK_NAME   = process.env.BANK_NAME  ?? 'Pod Zlatým návrším s.r.o.';
-const CONTACT_EMAIL = 'info@podzlatymnavrsim.cz';
-const CONTACT_PHONE = '+420 777 000 000';
+const CONTACT_EMAIL = RENTAL_EMAIL;
+
+/** Splatnost na kartě (DEC-046) */
+const DUE_TEXTS: Record<Locale, { due: (d: string) => string; overdue: string }> = {
+  cs: { due: (d) => `Uhraďte prosím do ${d}`, overdue: 'Platba je po splatnosti. Pokud jste už zaplatili, nic nedělejte, potvrzení pošleme po připsání.' },
+  en: { due: (d) => `Please pay by ${d}`, overdue: 'The payment is overdue. If you have already paid, there is nothing to do; we will confirm once it arrives.' },
+  pl: { due: (d) => `Prosimy o wpłatę do ${d}`, overdue: 'Termin płatności upłynął. Jeśli już Państwo zapłacili, nic nie trzeba robić — potwierdzimy po zaksięgowaniu.' },
+};
 
 export default async function BookingTokenPage({ params }: Props) {
   const booking = await getBookingByToken(params.token);
@@ -224,6 +232,26 @@ export default async function BookingTokenPage({ params }: Props) {
 
   const guestFullName = `${booking.guest_first_name} ${booking.guest_last_name}`;
 
+  // Sazba a platební podmínky (DEC-046); starší rezervace je nemají (payment_due_at = null)
+  const rt = RATE_TEXTS[locale];
+  const rateType = isRateType(booking.rate_type) ? booking.rate_type : 'standard';
+  const rateInfo = booking.payment_due_at
+    ? {
+        type: rateType,
+        payNow: rateType !== 'standard' || !booking.free_cancellation_until,
+        paymentDueAt: booking.payment_due_at as string,
+        freeCancellationUntil: (booking.free_cancellation_until as string | null) ?? null,
+      }
+    : null;
+  const terms = rateInfo ? rateTerms(rateInfo, locale) : null;
+  const discountPct = Number(booking.discount_pct ?? 0);
+  const dueText = rateInfo
+    ? rateInfo.payNow || !rateInfo.freeCancellationUntil
+      ? formatDue(rateInfo.paymentDueAt, locale, true)
+      : formatDay(rateInfo.freeCancellationUntil, locale)
+    : null;
+  const isOverdue = isPending && !!rateInfo && Date.parse(rateInfo.paymentDueAt) < Date.now();
+
   return (
     <div className="min-h-screen bg-[#F4F6F8]">
 
@@ -318,6 +346,16 @@ export default async function BookingTokenPage({ params }: Props) {
             </span>
             <span className="text-sm font-light text-[#0B1626]">{fmtAmount(booking.total_amount_cents, currency, locale)}</span>
           </div>
+          {rateInfo && terms && (
+            <div className="px-5 py-3 border-t border-[#0B1626]/6">
+              <p className="text-[10px] text-[#0B1626]/35 uppercase tracking-widest mb-1">{rt.rate}</p>
+              <p className="text-sm text-[#0B1626]">
+                {rt.name[rateInfo.type]}
+                {discountPct > 0 && <span className="ml-2 text-[11px] text-[#b8913c]">{rt.discountTag(discountPct)}</span>}
+              </p>
+              <p className="text-[11px] text-[#0B1626]/50 mt-0.5">{terms.cancellation}</p>
+            </div>
+          )}
         </div>
 
         {/* PLATBA — pending */}
@@ -326,6 +364,11 @@ export default async function BookingTokenPage({ params }: Props) {
             <div className="px-5 py-4 border-b border-[#0B1626]/6 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-[#0B1626]">{t.payTitle}</p>
+                {dueText && (
+                  <p className={`text-[12px] mt-0.5 ${isOverdue ? 'text-red-600' : 'text-[#0B1626]'}`}>
+                    {DUE_TEXTS[locale].due(dueText)}
+                  </p>
+                )}
                 <p className="text-[11px] text-[#0B1626]/40 mt-0.5">{t.paySub}</p>
               </div>
               <div className="w-8 h-8 rounded-full bg-[#C9A24D]/10 flex items-center justify-center">
@@ -378,6 +421,11 @@ export default async function BookingTokenPage({ params }: Props) {
               )}
             </div>
 
+            {isOverdue && (
+              <div className="px-5 py-3 bg-red-50 border-t border-red-100">
+                <p className="text-[11px] text-red-700 leading-relaxed">{DUE_TEXTS[locale].overdue}</p>
+              </div>
+            )}
             <div className="px-5 py-3.5 bg-amber-50/70 border-t border-amber-100/80">
               <p className="text-[11px] text-amber-700 leading-relaxed">
                 {t.afterPayment}{' '}
@@ -486,14 +534,16 @@ export default async function BookingTokenPage({ params }: Props) {
         )}
 
         {/* KONTAKT */}
-        <div className="grid grid-cols-2 gap-3">
-          <a href={`tel:${CONTACT_PHONE.replace(/\s/g,'')}`}
+        <div className={`grid gap-3 ${RENTAL_PHONE ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {RENTAL_PHONE && (
+          <a href={telHref(RENTAL_PHONE)}
             className="flex items-center gap-2.5 px-4 py-3.5 bg-white border border-[#0B1626]/8 rounded-sm text-sm text-[#0B1626] hover:border-[#0B1626]/25 transition-colors">
             <svg className="w-4 h-4 text-[#C9A24D] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
             </svg>
-            {CONTACT_PHONE}
+            {RENTAL_PHONE}
           </a>
+          )}
           <a href={`mailto:${CONTACT_EMAIL}`}
             className="flex items-center gap-2.5 px-4 py-3.5 bg-white border border-[#0B1626]/8 rounded-sm text-sm text-[#0B1626] hover:border-[#0B1626]/25 transition-colors truncate">
             <svg className="w-4 h-4 text-[#C9A24D] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">

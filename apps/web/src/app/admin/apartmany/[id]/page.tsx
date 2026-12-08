@@ -16,7 +16,10 @@ import {
   BlockedDatesSection,
   RecentBookingsSection,
   PhotosSection,
+  RatesSection,
 } from './detail-client';
+import { getFdmPriceFrom } from '@/lib/booking-engine/pricing';
+import { DEFAULT_NONREFUNDABLE_PCT } from '@/lib/booking-engine/rates';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +55,7 @@ export default async function AdminApartmanDetailPage({ params }: PageProps) {
   ] = await Promise.all([
     supabase
       .from('apartments')
-      .select('id, slug, title, subtitle, unit, building, layout, area_m2, floor, max_guests, orientation, description, rooms, status, for_sale, for_rent, in_rental_program, base_price_cents, fdm_room_use_id, features, title_en, orientation_en, description_en, features_en, title_pl, orientation_pl, description_pl, features_pl')
+      .select('id, slug, title, subtitle, unit, building, layout, area_m2, floor, max_guests, orientation, description, rooms, status, for_sale, for_rent, in_rental_program, base_price_cents, fdm_room_use_id, nonrefundable_enabled, nonrefundable_discount_pct, features, title_en, orientation_en, description_en, features_en, title_pl, orientation_pl, description_pl, features_pl')
       .eq('id', id)
       .maybeSingle(),
     supabase
@@ -80,6 +83,8 @@ export default async function AdminApartmanDetailPage({ params }: PageProps) {
   ]);
 
   if (!apt) notFound();
+
+  const priceFrom = apt.fdm_room_use_id ? await getFdmPriceFrom(apt.id) : null;
 
   const features: string[] = Array.isArray(apt.features) ? (apt.features as string[]) : [];
   const features_en: string[] = Array.isArray(apt.features_en) ? (apt.features_en as string[]) : [];
@@ -142,6 +147,15 @@ export default async function AdminApartmanDetailPage({ params }: PageProps) {
             storage_path: img.storage_path,
             url: storagePathToUrl(img.storage_path),
           }))}
+        />
+
+        <RatesSection
+          aptId={id}
+          enabled={!!apt.nonrefundable_enabled}
+          discountPct={Number(apt.nonrefundable_discount_pct ?? DEFAULT_NONREFUNDABLE_PCT)}
+          standardFromCents={priceFrom?.cents ?? null}
+          currency={priceFrom?.currency ?? 'EUR'}
+          forRent={!!apt.for_rent}
         />
 
         <PricingRulesSection

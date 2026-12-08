@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
 import type { BookingCurrency } from './money';
+import { DEFAULT_NONREFUNDABLE_PCT, discountCents, type RateSettings } from './rates';
 
 export interface PriceBreakdown {
   date: string;
@@ -135,26 +136,70 @@ async function fetchPriceFrom(apartmentId: string, today: string) {
   return pickPriceFrom(data ?? []);
 }
 
+/**
+ * Cena „od“: `cents` = standardní sazba, `nonrefundableCents` = po slevě nevratné sazby,
+ * když ji apartmán nabízí (DEC-046). Na webu se ukazuje nižší s popiskem sazby.
+ */
+export interface PriceFrom {
+  cents: number;
+  currency: BookingCurrency;
+  nonrefundableCents?: number;
+}
+
+function withRate(price: { cents: number; currency: BookingCurrency }, settings: RateSettings | undefined): PriceFrom {
+  return settings?.nonrefundableEnabled
+    ? {
+        ...price,
+        // Na celé jednotky nahoru — „od 75 €“ jako ve widgetu, nikdy nižší než skutečná cena noci
+        nonrefundableCents: Math.ceil(discountCents(price.cents, settings.nonrefundableDiscountPct) / 100) * 100,
+      }
+    : price;
+}
+
+/** Nastavení sazeb apartmánů (migrace 029) — chybějící sloupce / řádek = jen standardní sazba */
+export async function getRateSettingsMany(apartmentIds: string[]): Promise<Record<string, RateSettings>> {
+  if (apartmentIds.length === 0) return {};
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('apartments')
+    .select('id, nonrefundable_enabled, nonrefundable_discount_pct')
+    .in('id', apartmentIds);
+  if (error) console.error('[pricing] rate settings:', error.message);
+  const out: Record<string, RateSettings> = {};
+  for (const r of data ?? []) {
+    out[r.id as string] = {
+      nonrefundableEnabled: !!r.nonrefundable_enabled,
+      nonrefundableDiscountPct: Number(r.nonrefundable_discount_pct ?? DEFAULT_NONREFUNDABLE_PCT),
+    };
+  }
+  return out;
+}
+
+export async function getRateSettings(apartmentId: string): Promise<RateSettings> {
+  const all = await getRateSettingsMany([apartmentId]);
+  return all[apartmentId] ?? { nonrefundableEnabled: false, nonrefundableDiscountPct: DEFAULT_NONREFUNDABLE_PCT };
+}
+
 /** Batch varianta getFdmPriceFrom pro seznamy (sync → async: listy nemohou awaitovat v .map()). */
-export async function getFdmPriceFromMany(
-  apartmentIds: string[]
-): Promise<Record<string, { cents: number; currency: BookingCurrency }>> {
+export async function getFdmPriceFromMany(apartmentIds: string[]): Promise<Record<string, PriceFrom>> {
   if (apartmentIds.length === 0) return {};
   const today = new Date().toISOString().slice(0, 10);
-  const results = await Promise.all(apartmentIds.map((id) => fetchPriceFrom(id, today)));
-  const out: Record<string, { cents: number; currency: BookingCurrency }> = {};
+  const [results, settings] = await Promise.all([
+    Promise.all(apartmentIds.map((id) => fetchPriceFrom(id, today))),
+    getRateSettingsMany(apartmentIds),
+  ]);
+  const out: Record<string, PriceFrom> = {};
   apartmentIds.forEach((id, i) => {
     const r = results[i];
-    if (r) out[id] = r;
+    if (r) out[id] = withRate(r, settings[id]);
   });
   return out;
 }
 
 /** Cena za noc „Pronájem od“ v příštím roce. Null = apartmán není na FDM nebo bez cen. */
-export async function getFdmPriceFrom(
-  apartmentId: string
-): Promise<{ cents: number; currency: BookingCurrency } | null> {
-  return fetchPriceFrom(apartmentId, new Date().toISOString().slice(0, 10));
+export async function getFdmPriceFrom(apartmentId: string): Promise<PriceFrom | null> {
+  const all = await getFdmPriceFromMany([apartmentId]);
+  return all[apartmentId] ?? null;
 }
 
 export async function calculatePrice(

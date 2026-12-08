@@ -12,6 +12,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/payment-reminders",
+      "schedule": "20 * * * *"
+    },
+    {
       "path": "/api/vk/cron/rollup",
       "schedule": "15 2 * * *"
     }

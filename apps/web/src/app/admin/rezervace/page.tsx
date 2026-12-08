@@ -49,6 +49,14 @@ function formatCreatedAt(dateString: string): string {
   });
 }
 
+/** Nezaplacená rezervace po splatnosti (DEC-046) */
+function isOverdue(b: { status: string; paid_at: string | null; payment_due_at: string | null }): boolean {
+  return b.status === 'pending' && !b.paid_at && !!b.payment_due_at && Date.parse(b.payment_due_at) < Date.now();
+}
+const overdueChip = (
+  <span className="ml-1 inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-red-100 text-red-700">Po splatnosti</span>
+);
+
 type FilterStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | undefined;
 
 export default async function AdminRezervacePage({
@@ -79,6 +87,8 @@ export default async function AdminRezervacePage({
       total_amount_cents,
       currency,
       status,
+      paid_at,
+      payment_due_at,
       created_at,
       apartments ( title, slug )
     `)
@@ -177,8 +187,11 @@ export default async function AdminRezervacePage({
                 <Link key={booking.id} href={`/admin/rezervace/${booking.id}`} className="block bg-white rounded-lg shadow px-4 py-3 hover:shadow-md transition-shadow">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-sm font-medium text-navy">{apt?.title || apt?.slug || '—'}</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded ${statusColors[booking.status] || 'bg-slate-100 text-slate-600'}`}>
-                      {statusLabels[booking.status] || booking.status}
+                    <span>
+                      <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded ${statusColors[booking.status] || 'bg-slate-100 text-slate-600'}`}>
+                        {statusLabels[booking.status] || booking.status}
+                      </span>
+                      {isOverdue(booking) && overdueChip}
                     </span>
                   </div>
                   <div className="text-sm text-slate-700">{booking.guest_first_name} {booking.guest_last_name}</div>
@@ -241,6 +254,7 @@ export default async function AdminRezervacePage({
                         <span className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded ${statusColors[booking.status] || 'bg-slate-100 text-slate-600'}`}>
                           {statusLabels[booking.status] || booking.status}
                         </span>
+                        {isOverdue(booking) && overdueChip}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{formatCreatedAt(booking.created_at)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-right">

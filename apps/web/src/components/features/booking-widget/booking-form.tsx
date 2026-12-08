@@ -6,6 +6,7 @@ import { trackConversion } from '@/components/features/site-analytics';
 import { useAntispam } from '@/lib/forms/antispam';
 import { EmailSuggestion } from '@/lib/forms/email-suggestion';
 import { validateEmail, validateName, validatePhone } from '@/lib/forms/validation';
+import type { RateType } from '@/lib/booking-engine/rates';
 
 /** Polské množné číslo: 1 / 2–4 (mimo 12–14) / ostatní */
 function plPlural(n: number, one: string, few: string, many: string): string {
@@ -34,7 +35,7 @@ const TEXTS = {
     consentLink: 'zásadami ochrany osobních údajů',
     termsBefore: 'Odesláním rezervace souhlasíte s',
     termsLink: 'obchodními podmínkami',
-    redirecting: 'Přesměrovávám na platbu...',
+    redirecting: 'Odesílám rezervaci…',
     submit: 'Odeslat rezervaci',
   },
   en: {
@@ -55,7 +56,7 @@ const TEXTS = {
     consentLink: 'privacy policy',
     termsBefore: 'By submitting the booking, you agree to the',
     termsLink: 'terms and conditions',
-    redirecting: 'Redirecting to payment...',
+    redirecting: 'Sending your reservation…',
     submit: 'Send reservation',
   },
   pl: {
@@ -76,7 +77,7 @@ const TEXTS = {
     consentLink: 'polityką prywatności',
     termsBefore: 'Wysyłając rezerwację, akceptujesz',
     termsLink: 'regulamin',
-    redirecting: 'Przekierowanie do płatności...',
+    redirecting: 'Wysyłanie rezerwacji…',
     submit: 'Wyślij rezerwację',
   },
 };
@@ -87,6 +88,8 @@ interface Props {
   maxGuests: number;
   checkIn: string;
   checkOut: string;
+  /** Zvolená sazba (DEC-046) — cenu a podmínky dopočítá server */
+  rateType: RateType | null;
   onSuccess: (bookingId: string, checkoutUrl: string) => void;
   onError: (message: string) => void;
 }
@@ -97,6 +100,7 @@ export function BookingForm({
   maxGuests,
   checkIn,
   checkOut,
+  rateType,
   onSuccess,
   onError,
 }: Props) {
@@ -141,6 +145,7 @@ export function BookingForm({
           apartmentId,
           checkIn,
           checkOut,
+          rateType,
           guests,
           firstName,
           lastName,

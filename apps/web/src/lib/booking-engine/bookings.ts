@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
+import type { RateOffer } from './rates';
 
 export interface CreateBookingData {
   apartmentId: string;
@@ -12,6 +13,8 @@ export interface CreateBookingData {
   phone: string;
   totalAmountCents: number;
   currency?: 'CZK' | 'EUR';
+  /** Zvolená sazba a její podmínky (DEC-046) — uloží se jako otisk k rezervaci */
+  rate?: RateOffer;
   /** true = apartmán je napojen na Front Desk Master, rezervace se tam má zapsat */
   fdmLinked?: boolean;
   gdprConsent: boolean;
@@ -42,6 +45,15 @@ export async function createBooking(
       currency: data.currency ?? 'CZK',
       fdm_sync_status: data.fdmLinked ? 'pending' : 'skipped',
       language: data.language ?? 'cs',
+      ...(data.rate
+        ? {
+            rate_type: data.rate.type,
+            discount_pct: data.rate.discountPct,
+            list_amount_cents: data.rate.listCents,
+            payment_due_at: data.rate.paymentDueAt,
+            free_cancellation_until: data.rate.freeCancellationUntil,
+          }
+        : {}),
     })
     .select('id, confirmation_token')
     .single();
@@ -76,6 +88,11 @@ export async function getBookingByToken(token: string) {
       confirmation_token,
       checkin_info,
       language,
+      rate_type,
+      discount_pct,
+      list_amount_cents,
+      payment_due_at,
+      free_cancellation_until,
       created_at,
       apartments (
         id,

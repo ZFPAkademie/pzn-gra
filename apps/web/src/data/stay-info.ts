@@ -114,18 +114,18 @@ export const HOUSE_RULES: { key: string; label: Record<Locale, string>; value: R
     key: 'cancellation',
     label: { cs: 'Zrušení rezervace', en: 'Cancellation', pl: 'Anulowanie rezerwacji' },
     value: {
-      cs: 'Zdarma do 14 dnů před příjezdem.',
-      en: 'Free of charge up to 14 days before arrival.',
-      pl: 'Bezpłatnie do 14 dni przed przyjazdem.',
+      cs: 'Ve standardní sazbě zdarma do 14 dnů před příjezdem. Nevratná sazba a last minute (příjezd do 14 dnů) bez vrácení.',
+      en: 'Free of charge up to 14 days before arrival at the standard rate. Non-refundable and last minute (arrival within 14 days) rates cannot be refunded.',
+      pl: 'W taryfie standardowej bezpłatnie do 14 dni przed przyjazdem. Taryfa bezzwrotna i last minute (przyjazd w ciągu 14 dni) bez zwrotu.',
     },
   },
   {
     key: 'payment',
     label: { cs: 'Platba', en: 'Payment', pl: 'Płatność' },
     value: {
-      cs: 'Bankovním převodem nebo QR platbou podle potvrzení rezervace.',
-      en: 'By bank transfer or QR payment according to the booking confirmation.',
-      pl: 'Przelewem bankowym lub płatnością QR zgodnie z potwierdzeniem rezerwacji.',
+      cs: 'Bankovním převodem nebo QR platbou. Standardní sazba 14 dnů před příjezdem, nevratná sazba a last minute do 24 hodin od rezervace.',
+      en: 'By bank transfer or QR payment. Standard rate 14 days before arrival, non-refundable and last minute rates within 24 hours of booking.',
+      pl: 'Przelewem bankowym lub płatnością QR. Taryfa standardowa 14 dni przed przyjazdem, bezzwrotna i last minute w ciągu 24 godzin od rezerwacji.',
     },
   },
   {
@@ -246,9 +246,9 @@ export const FAQ: { key: string; q: Record<Locale, string>; a: Record<Locale, st
     key: 'cancel',
     q: { cs: 'Jak zruším rezervaci?', en: 'How do I cancel a booking?', pl: 'Jak anulować rezerwację?' },
     a: {
-      cs: 'Do 14 dnů před příjezdem zdarma, stačí napsat na info@podzlatymnavrsim.cz nebo využít odkaz na rezervační kartě.',
-      en: 'Free of charge up to 14 days before arrival. Just e-mail info@podzlatymnavrsim.cz or use the link on your booking card.',
-      pl: 'Bezpłatnie do 14 dni przed przyjazdem. Wystarczy napisać na info@podzlatymnavrsim.cz lub skorzystać z odnośnika na karcie rezerwacji.',
+      cs: 'Ve standardní sazbě zdarma do 14 dnů před příjezdem, stačí napsat na info@podzlatymnavrsim.cz nebo využít odkaz na rezervační kartě. Rezervace v nevratné sazbě a last minute se nevracejí.',
+      en: 'Free of charge up to 14 days before arrival at the standard rate. Just e-mail info@podzlatymnavrsim.cz or use the link on your booking card. Non-refundable and last minute bookings cannot be refunded.',
+      pl: 'W taryfie standardowej bezpłatnie do 14 dni przed przyjazdem. Wystarczy napisać na info@podzlatymnavrsim.cz lub skorzystać z odnośnika na karcie rezerwacji. Rezerwacje bezzwrotne i last minute nie podlegają zwrotowi.',
     },
   },
   {

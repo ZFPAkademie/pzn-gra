@@ -6,7 +6,8 @@
 
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
 import { fdmCreateReservation, fdmGetRoomUses, isFdmConfigured } from './client';
-import { FDM_STANDARD_RATE_ID } from './sync';
+import { FDM_NONREFUNDABLE_RATE_ID, FDM_STANDARD_RATE_ID } from './sync';
+import { discountNightly, RATE_TEXTS, isRateType } from '@/lib/booking-engine/rates';
 
 export type PushResult = { ok: true; reservationCode: string } | { ok: false; error: string };
 
@@ -16,7 +17,7 @@ export async function pushBookingToFdm(bookingId: string): Promise<PushResult> {
   const { data: b, error } = await admin
     .from('bookings')
     .select(
-      'id, apartment_id, status, check_in, check_out, guests_count, guest_first_name, guest_last_name, guest_email, guest_phone, total_amount_cents, currency, notes, fdm_reservation_code, confirmation_token, apartments ( slug, title, fdm_room_use_id )'
+      'id, apartment_id, status, check_in, check_out, guests_count, guest_first_name, guest_last_name, guest_email, guest_phone, total_amount_cents, currency, notes, fdm_reservation_code, confirmation_token, rate_type, discount_pct, list_amount_cents, apartments ( slug, title, fdm_room_use_id )'
     )
     .eq('id', bookingId)
     .maybeSingle();
@@ -41,13 +42,21 @@ export async function pushBookingToFdm(bookingId: string): Promise<PushResult> {
   if (b.status === 'cancelled') return fail('Zrušená rezervace se do FDM neposílá', 'skipped');
 
   const reference = `REZ-${String(b.confirmation_token).slice(0, 8).toUpperCase()}`;
-  const note = [
-    `Web podzlatymnavrsim.cz, ref. ${reference}`,
-    'Platba bankovním převodem přes web.',
-    b.notes ? `Poznámka hosta: ${b.notes}` : '',
-  ]
-    .filter(Boolean)
-    .join(' | ');
+  const rateType = isRateType(b.rate_type) ? b.rate_type : 'standard';
+  const discountPct = Number(b.discount_pct ?? 0);
+  const rateNote = `Sazba: ${RATE_TEXTS.cs.name[rateType]}${discountPct > 0 ? ` (−${discountPct} %)` : ''}${
+    rateType === 'standard' ? ', zrušení zdarma do 14 dnů před příjezdem' : ', nevratná, platba do 24 h'
+  }`;
+  const buildNote = (extra?: string) =>
+    [
+      `Web podzlatymnavrsim.cz, ref. ${reference}`,
+      'Platba bankovním převodem přes web.',
+      rateNote,
+      extra ?? '',
+      b.notes ? `Poznámka hosta: ${b.notes}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
   // Název typu pokoje přesně jak ho vede FDM (formulář FDM posílá tentýž)
   const roomUses = await fdmGetRoomUses();
@@ -61,27 +70,50 @@ export async function pushBookingToFdm(bookingId: string): Promise<PushResult> {
     .eq('apartment_id', b.apartment_id)
     .gte('date', b.check_in)
     .lt('date', b.check_out);
-  const nightly = (nightRows ?? [])
+  const listNightly = (nightRows ?? [])
     .filter((n) => n.price_cents != null)
-    .map((n) => ({ date: n.date as string, price: (n.price_cents as number) / 100 }));
+    .map((n) => ({ date: n.date as string, cents: n.price_cents as number }));
+  // Nevratná sazba: stejná sleva po nocích jako na webu (rates.ts), ať součet sedí s cenou rezervace
+  const paidNightly = discountPct > 0 ? discountNightly(listNightly, discountPct) : listNightly;
+  const toFdm = (rows: { date: string; cents: number }[]) => rows.map((n) => ({ date: n.date, price: n.cents / 100 }));
 
-  const res = await fdmCreateReservation({
+  const base = {
     roomUseId,
     roomUseName,
-    rateId: FDM_STANDARD_RATE_ID,
     checkIn: b.check_in,
     checkOut: b.check_out,
     guests: b.guests_count ?? 1,
-    totalPrice: (b.total_amount_cents ?? 0) / 100,
-    nightly,
-    note,
     guest: {
       firstName: b.guest_first_name,
       lastName: b.guest_last_name,
       email: b.guest_email,
       phone: b.guest_phone ?? undefined,
     },
+  };
+
+  let res = await fdmCreateReservation({
+    ...base,
+    rateId: rateType === 'nonrefundable' ? FDM_NONREFUNDABLE_RATE_ID : FDM_STANDARD_RATE_ID,
+    totalPrice: (b.total_amount_cents ?? 0) / 100,
+    nightly: toFdm(paidNightly),
+    note: buildNote(),
   });
+  let fallbackNote = '';
+
+  // Nevratnou sazbu z webu FDM odmítlo (server vrátil chybu, nic nevzniklo) → zapsat jako
+  // Standard Rate s ověřeným tělem a skutečnou částku do poznámky; správce cenu v FDM upraví.
+  if (!res.ok && rateType === 'nonrefundable' && /HTTP 4\d\d/.test(res.error)) {
+    console.warn('[fdm-push] Non-Refundable Rate odmítnuta, zkouším Standard Rate:', res.error);
+    const paid = ((b.total_amount_cents ?? 0) / 100).toFixed(2);
+    res = await fdmCreateReservation({
+      ...base,
+      rateId: FDM_STANDARD_RATE_ID,
+      totalPrice: listNightly.reduce((a, n) => a + n.cents, 0) / 100,
+      nightly: toFdm(listNightly),
+      note: buildNote(`POZOR: zapsáno jako Standard Rate, host platí ${paid} ${b.currency} (nevratná sazba)`),
+    });
+    fallbackNote = ' (nevratná jako Standard Rate — upravit cenu v FDM)';
+  }
 
   if (!res.ok) return fail(res.error);
   console.log('[fdm-push] pokusy:', res.attempts.join(' | '));
@@ -95,7 +127,7 @@ export async function pushBookingToFdm(bookingId: string): Promise<PushResult> {
       fdm_reservation_code: code,
       fdm_guest_account_id: res.data?.GuestAccountId != null ? String(res.data.GuestAccountId) : null,
       fdm_sync_status: 'synced',
-      fdm_sync_error: `OK varianta ${res.data._variant}`,
+      fdm_sync_error: `OK varianta ${res.data._variant}${fallbackNote}`,
       fdm_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })

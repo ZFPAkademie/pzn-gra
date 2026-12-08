@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
 import { checkAvailability, getMonthAvailability } from '@/lib/booking-engine/availability';
-import { calculatePrice } from '@/lib/booking-engine/pricing';
+import { calculatePrice, getRateSettings } from '@/lib/booking-engine/pricing';
+import { quoteRates } from '@/lib/booking-engine/rates';
 
 interface RouteParams {
   params: { slug: string };
@@ -45,10 +46,20 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Neplatný rozsah dat' }, { status: 400 });
     }
 
-    const [avail, price] = await Promise.all([
+    const [avail, price, rateSettings] = await Promise.all([
       checkAvailability(apartment.id, checkIn, checkOut),
       calculatePrice(apartment.id, checkIn, checkOut),
+      getRateSettings(apartment.id),
     ]);
+
+    // Sazby a platební podmínky (DEC-046) — počítá je server, klient jen vybírá
+    const quote = price
+      ? quoteRates(
+          price.breakdown.map((n) => ({ date: n.date, cents: n.pricePerNightCents })),
+          checkIn,
+          rateSettings
+        )
+      : null;
 
     // Bez ceny (FDM nemá ceník pro některou noc) nelze rezervovat
     return NextResponse.json({
@@ -58,6 +69,8 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       totalCents: price?.totalCents ?? 0,
       pricePerNightCents: price?.pricePerNightCents ?? apartment.base_price_cents ?? 0,
       currency: price?.currency ?? 'CZK',
+      onlineClosed: quote?.onlineClosed ?? false,
+      rates: (quote?.offers ?? []).map(({ nightly: _nightly, ...offer }) => offer),
     });
   }
 

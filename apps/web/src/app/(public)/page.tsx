@@ -13,6 +13,7 @@ import { AlpineOrnament, MountainSilhouette, Stat, SectionLabel } from '@/compon
 import { getRentalApartmentsDB, getSaleApartmentsDB, getSalesManager, localizeApartment, layoutLabel } from '@/lib/apartments';
 import { getHeroImagesBySlugs } from '@/data/apartment-images';
 import { getFdmPriceFromMany } from '@/lib/booking-engine/pricing';
+import { RATE_TEXTS } from '@/lib/booking-engine/rates';
 import { formatMoney } from '@/lib/booking-engine/money';
 
 import { ApartmentTitle } from '@/components/features/apartment-title';
@@ -375,9 +376,12 @@ export default async function HomePage() {
                       {price ? (
                         <>
                           <p className="text-lg font-light text-navy">
-                            {t.priceFrom} {formatMoney(price.cents, price.currency, locale)}
+                            {t.priceFrom} {formatMoney(price.nonrefundableCents ?? price.cents, price.currency, locale)}
                           </p>
-                          <p className="text-[11px] text-navy/40">{t.perNight}</p>
+                          <p className="text-[11px] text-navy/40">
+                            {t.perNight}
+                            {price.nonrefundableCents != null && ` · ${RATE_TEXTS[locale].nonrefundableFrom}`}
+                          </p>
                         </>
                       ) : (
                         <p className="text-xs text-navy/50">{t.priceOnRequest}</p>

@@ -15,7 +15,10 @@ import {
   deleteApartmentImage,
   moveApartmentImage,
   setApartmentHeroImage,
+  updateApartmentRates,
 } from './actions';
+import { discountCents } from '@/lib/booking-engine/rates';
+import { formatMoney } from '@/lib/booking-engine/money';
 
 // ─── Typy ─────────────────────────────────────────────────────────
 
@@ -594,6 +597,101 @@ export function BlockedDatesSection({ aptId, blocks }: { aptId: string; blocks: 
           </div>
         </form>
       )}
+    </div>
+  );
+}
+
+// ─── Sazby (DEC-046) ──────────────────────────────────────────────
+
+export function RatesSection({
+  aptId,
+  enabled,
+  discountPct,
+  standardFromCents,
+  currency,
+  forRent,
+}: {
+  aptId: string;
+  enabled: boolean;
+  discountPct: number;
+  /** Cena „od“ standardní sazby z FDM (null = bez cen) */
+  standardFromCents: number | null;
+  currency: string;
+  forRent: boolean;
+}) {
+  const router = useRouter();
+  const [on, setOn] = useState(enabled);
+  const [pct, setPct] = useState(String(discountPct));
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const pctNum = Number(pct.replace(',', '.'));
+  const pctValid = Number.isFinite(pctNum) && pctNum >= 1 && pctNum <= 50;
+  const dirty = on !== enabled || pctNum !== discountPct;
+
+  function save() {
+    setError('');
+    setSaved(false);
+    startTransition(async () => {
+      const res = await updateApartmentRates(aptId, { nonrefundableEnabled: on, nonrefundableDiscountPct: pctNum });
+      if (!res.ok) { setError(res.error ?? 'Chyba'); return; }
+      setSaved(true);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="bg-white border border-stone p-6 mb-6">
+      <div className="text-sm font-medium text-navy mb-4 pb-3 border-b border-stone">Sazby a platby</div>
+
+      <dl className="text-xs text-slate-500 space-y-1.5 mb-5 leading-relaxed">
+        <div><span className="text-navy">Standardní</span> — příjezd za 15+ dnů: zrušení zdarma a platba 14 dnů před příjezdem.</div>
+        <div><span className="text-navy">Last minute</span> — příjezd za 3–14 dnů: standardní cena, platba do 24 h, nevratná (jediná sazba).</div>
+        <div><span className="text-navy">Příjezd do 2 dnů</span> — online nelze, host dostane kontakt.</div>
+      </dl>
+
+      <label className="flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className="w-4 h-4 accent-navy" />
+        <span className="text-sm text-navy">Nabízet nevratnou sazbu (platba do 24 h, bez vrácení)</span>
+      </label>
+
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <div>
+          <label className="block text-xs text-slate-500 mb-1">Levnější než standardní o (%)</label>
+          <input
+            type="number"
+            min="1"
+            max="50"
+            step="0.5"
+            value={pct}
+            onChange={(e) => setPct(e.target.value)}
+            disabled={!on}
+            className="w-28 border border-stone px-3 py-2 text-sm text-navy focus:outline-none focus:border-gold disabled:bg-stone disabled:text-slate-400"
+          />
+        </div>
+        {standardFromCents != null && (
+          <p className="text-xs text-slate-500 pb-2">
+            Cena od: standardní <span className="text-navy">{formatMoney(standardFromCents, currency)}</span>
+            {on && pctValid && (
+              <> · nevratná <span className="text-navy">{formatMoney(discountCents(standardFromCents, pctNum), currency)}</span></>
+            )}
+            {' '}/ noc
+          </p>
+        )}
+      </div>
+
+      {!forRent && <p className="text-xs text-slate-400 mt-3">Apartmán není v pronájmu — sazby se na webu neprojeví.</p>}
+      {error && <p className="text-xs text-red-500 mt-3">{error}</p>}
+      {saved && !dirty && <p className="text-xs text-green-600 mt-3">Uloženo</p>}
+
+      <button
+        onClick={save}
+        disabled={isPending || !dirty || (on && !pctValid)}
+        className="mt-4 px-4 py-2 bg-navy text-white text-xs uppercase tracking-widest hover:bg-navy/90 transition-colors disabled:opacity-40"
+      >
+        {isPending ? 'Ukládám…' : 'Uložit sazby'}
+      </button>
     </div>
   );
 }

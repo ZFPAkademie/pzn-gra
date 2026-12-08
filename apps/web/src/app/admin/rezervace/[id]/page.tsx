@@ -13,6 +13,7 @@ import { CheckinForm } from './checkin-form';
 import { MessageThread } from './message-thread';
 import { FdmPushButton } from './fdm-push-button';
 import { formatMoney } from '@/lib/booking-engine/money';
+import { formatDay, formatDue, isRateType, RATE_TEXTS, type RateType } from '@/lib/booking-engine/rates';
 
 export const dynamic = 'force-dynamic';
 
@@ -87,6 +88,12 @@ export default async function AdminRezervaceDetailPage({
   const checkinInfo = (booking.checkin_info as Record<string, string>) || {};
   // Stejný kód jako u hosta, v e-mailech, platbě i FDM (odvozený z confirmation_token)
   const ref = 'REZ-' + String(booking.confirmation_token ?? booking.id).slice(0, 8).toUpperCase();
+
+  // Sazba a splatnost (DEC-046); starší rezervace bez lhůty
+  const rateType: RateType = isRateType(booking.rate_type) ? booking.rate_type : 'standard';
+  const dueAt: string | null = booking.payment_due_at ?? null;
+  const deferred = rateType === 'standard' && !!booking.free_cancellation_until;
+  const isOverdue = booking.status === 'pending' && !booking.paid_at && !!dueAt && Date.parse(dueAt) < Date.now();
 
   return (
     <div className="min-h-screen bg-stone">
@@ -179,9 +186,45 @@ export default async function AdminRezervaceDetailPage({
                 <dt className="text-slate-400">Celková částka</dt>
                 <dd className="text-navy font-medium mt-0.5">
                   {formatAmount(booking.total_amount_cents, booking.currency)}
+                  {booking.list_amount_cents && booking.list_amount_cents > booking.total_amount_cents && (
+                    <span className="ml-2 text-xs text-slate-400 font-normal line-through">
+                      {formatAmount(booking.list_amount_cents, booking.currency)}
+                    </span>
+                  )}
                 </dd>
               </div>
+              <div>
+                <dt className="text-slate-400">Sazba</dt>
+                <dd className="text-navy mt-0.5">
+                  {RATE_TEXTS.cs.name[rateType]}
+                  {Number(booking.discount_pct) > 0 && <span className="text-slate-400"> (−{Number(booking.discount_pct)} %)</span>}
+                  <span className="block text-xs text-slate-400">
+                    {booking.free_cancellation_until
+                      ? `Zrušení zdarma do ${formatDay(booking.free_cancellation_until, 'cs')}`
+                      : dueAt ? 'Nevratná' : 'Starší rezervace — podmínky dle obchodních podmínek'}
+                  </span>
+                </dd>
+              </div>
+              {dueAt && (
+                <div>
+                  <dt className="text-slate-400">Splatnost</dt>
+                  <dd className={`mt-0.5 ${isOverdue ? 'text-red-600 font-medium' : 'text-navy'}`}>
+                    {deferred ? formatDay(booking.free_cancellation_until, 'cs') : formatDue(dueAt, 'cs', true)}
+                    {isOverdue && ' · po splatnosti'}
+                    {Array.isArray(booking.payment_reminders_sent) && booking.payment_reminders_sent.length > 0 && (
+                      <span className="block text-xs text-slate-400 font-normal">
+                        Upomínky: {(booking.payment_reminders_sent as string[]).map((r) => (r === 'overdue' ? 'po splatnosti' : `${r} předem`)).join(', ')}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
+            {isOverdue && (
+              <p className="mt-4 text-xs text-red-700 bg-red-50 border border-red-100 px-3 py-2">
+                Platba nedorazila do splatnosti. Zkontrolujte účet; pokud nepřišla, rezervaci zrušte zde i ve Front Desk Master (termín je tam dál blokovaný).
+              </p>
+            )}
           </div>
 
           {/* Status actions */}

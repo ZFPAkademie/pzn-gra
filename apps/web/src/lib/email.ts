@@ -1,5 +1,21 @@
 import { Resend } from 'resend';
 import { formatMoney } from '@/lib/booking-engine/money';
+import { formatDay, formatDue, RATE_TEXTS, rateTerms, type RateOffer, type RateType } from '@/lib/booking-engine/rates';
+
+/** Podmínky sazby uložené u rezervace (DEC-046) — stačí pro e-maily */
+export type EmailRate = Pick<RateOffer, 'type' | 'payNow' | 'paymentDueAt' | 'freeCancellationUntil' | 'listCents' | 'totalCents' | 'discountPct'>;
+
+/** Splatnost pro e-mail: platba ihned = datum a čas, standard = den */
+function dueLabel(rate: Pick<EmailRate, 'payNow' | 'paymentDueAt' | 'freeCancellationUntil'>, locale: EmailLocale): string {
+  return rate.payNow || !rate.freeCancellationUntil
+    ? formatDue(rate.paymentDueAt, locale, true)
+    : formatDay(rate.freeCancellationUntil, locale);
+}
+
+function rateName(type: RateType, discountPct: number, locale: EmailLocale): string {
+  const t = RATE_TEXTS[locale];
+  return discountPct > 0 ? `${t.name[type]} (${t.discountTag(discountPct)})` : t.name[type];
+}
 
 function getResend() {
   return new Resend(process.env.RESEND_API_KEY ?? 'placeholder');
@@ -116,10 +132,14 @@ export async function sendBookingReceivedEmail(params: {
   bankIban: string;
   bankName: string;
   reference: string;
+  /** Sazba a platební podmínky (DEC-046); starší volání bez ní */
+  rate?: EmailRate;
   /** Jazyk rezervace (bookings.language) */
   locale?: EmailLocale;
 }) {
   const locale: EmailLocale = toEmailLocale(params.locale);
+  const rt = RATE_TEXTS[locale];
+  const terms = params.rate ? rateTerms(params.rate, locale) : null;
   // ?lang= nastaví jazyk celého webu (hlavička, patička) i v prohlížeči bez cookie
   const cardUrl = `${BASE_URL}/rezervace/${params.confirmationToken}?lang=${locale}`;
   const T = {
@@ -201,6 +221,8 @@ export async function sendBookingReceivedEmail(params: {
           ${row(t.stay, t.nights)}
           ${row(t.guests, String(params.guestsCount))}
           ${row(t.total, fmtMoney(params.totalAmountCents, params.currency, locale))}
+          ${params.rate ? row(rt.rate, rateName(params.rate.type, params.rate.discountPct, locale)) : ''}
+          ${terms ? row(rt.cancellation, terms.cancellation) : ''}
           ${row(t.reference, `<code style="font-size:13px;">${params.reference}</code>`)}
         </table>
       </td></tr>
@@ -212,6 +234,7 @@ export async function sendBookingReceivedEmail(params: {
       ${row('IBAN', `<code style="font-size:13px;">${params.bankIban}</code>`)}
       ${row(t.amount, `<strong>${fmtMoney(params.totalAmountCents, params.currency, locale)}</strong>`)}
       ${row(t.message, `<code style="font-size:13px;">${params.reference}</code>`)}
+      ${params.rate ? row(rt.due, `<strong>${dueLabel(params.rate, locale)}</strong>`) : ''}
     </table>
 
     <p style="margin:0 0 24px;color:rgba(11,22,38,0.5);font-size:13px;line-height:1.6;">
@@ -249,6 +272,7 @@ export async function sendAdminNewBookingEmail(params: {
   currency?: string;
   reference: string;
   fdmNote?: string | null;
+  rate?: EmailRate;
   /** Jazyk hosta (bookings.language) — admin e-mail zůstává česky */
   guestLanguage?: EmailLocale;
 }) {
@@ -267,6 +291,8 @@ export async function sendAdminNewBookingEmail(params: {
       ${row('Odjezd', fmtDate(params.checkOut))}
       ${row('Nocí', String(params.nights))}
       ${row('Částka', fmtMoney(params.totalAmountCents, params.currency))}
+      ${params.rate ? row('Sazba', rateName(params.rate.type, params.rate.discountPct, 'cs')) : ''}
+      ${params.rate ? row('Splatnost', dueLabel(params.rate, 'cs')) : ''}
       ${row('Reference', `<code>${params.reference}</code>`)}
       ${row('Jazyk hosta', params.guestLanguage === 'en' ? 'EN' : params.guestLanguage === 'pl' ? 'PL' : 'CZ')}
       ${params.fdmNote ? row('Front Desk Master', params.fdmNote) : ''}
@@ -430,6 +456,141 @@ export async function sendBookingConfirmedEmail(params: {
     from: FROM,
     to: params.guestEmail,
     subject: t.subject,
+    html,
+  });
+}
+
+// ─── 4. Host: Připomínka platby / platba po splatnosti (DEC-046) ──
+export async function sendPaymentReminderEmail(params: {
+  kind: 'reminder' | 'overdue';
+  guestEmail: string;
+  guestName: string;
+  apartmentTitle: string;
+  checkIn: string;
+  checkOut: string;
+  totalAmountCents: number;
+  currency?: string;
+  rate: Pick<EmailRate, 'payNow' | 'paymentDueAt' | 'freeCancellationUntil'>;
+  confirmationToken: string;
+  bankIban: string;
+  bankName: string;
+  reference: string;
+  locale?: EmailLocale;
+}) {
+  const locale: EmailLocale = toEmailLocale(params.locale);
+  const cardUrl = `${BASE_URL}/rezervace/${params.confirmationToken}?lang=${locale}`;
+  const due = dueLabel(params.rate, locale);
+  const amount = fmtMoney(params.totalAmountCents, params.currency, locale);
+  const overdue = params.kind === 'overdue';
+  const T = {
+    cs: {
+      heading: overdue ? 'Platbu jsme zatím neobdrželi' : 'Připomínka platby',
+      intro: overdue
+        ? `Dobrý den, ${params.guestName}, platba za vaši rezervaci byla splatná ${due} a zatím jsme ji neobdrželi. Pokud jste už zaplatili, nic nedělejte, potvrzení pošleme po připsání. Jinak prosím uhraďte co nejdříve, nezaplacenou rezervaci můžeme zrušit.`
+        : `Dobrý den, ${params.guestName}, připomínáme platbu za vaši rezervaci. Uhraďte prosím ${amount} do ${due}. Tímto dnem také končí možnost bezplatného zrušení.`,
+      stay: 'Pobyt',
+      recipient: 'Příjemce',
+      amount: 'Částka',
+      message: 'Zpráva',
+      due: 'Splatnost',
+      button: 'Otevřít rezervační kartu (QR platba)',
+      questions: 'Máte otázky? Odpovíme na',
+      subject: overdue ? `Platba po splatnosti — ${params.reference}` : `Připomínka platby do ${due} — ${params.reference}`,
+    },
+    en: {
+      heading: overdue ? 'We have not received your payment yet' : 'Payment reminder',
+      intro: overdue
+        ? `Dear ${params.guestName}, the payment for your reservation was due on ${due} and we have not received it yet. If you have already paid, there is nothing to do; we will confirm once it arrives. Otherwise please pay as soon as possible, as we may cancel an unpaid reservation.`
+        : `Dear ${params.guestName}, this is a reminder to pay for your reservation. Please pay ${amount} by ${due}. Free cancellation also ends on this day.`,
+      stay: 'Stay',
+      recipient: 'Beneficiary',
+      amount: 'Amount',
+      message: 'Payment reference',
+      due: 'Payment due',
+      button: 'Open reservation card (QR payment)',
+      questions: 'Any questions? We will reply at',
+      subject: overdue ? `Payment overdue — ${params.reference}` : `Payment reminder, due ${due} — ${params.reference}`,
+    },
+    pl: {
+      heading: overdue ? 'Nie otrzymaliśmy jeszcze płatności' : 'Przypomnienie o płatności',
+      intro: overdue
+        ? `Dzień dobry, ${params.guestName}, termin płatności za Państwa rezerwację upłynął ${due}, a płatność jeszcze do nas nie dotarła. Jeśli już Państwo zapłacili, nic nie trzeba robić — potwierdzimy po zaksięgowaniu. W przeciwnym razie prosimy o jak najszybszą wpłatę, nieopłaconą rezerwację możemy anulować.`
+        : `Dzień dobry, ${params.guestName}, przypominamy o płatności za Państwa rezerwację. Prosimy o wpłatę ${amount} do ${due}. Tego dnia kończy się także możliwość bezpłatnego anulowania.`,
+      stay: 'Pobyt',
+      recipient: 'Odbiorca',
+      amount: 'Kwota',
+      message: 'Tytuł przelewu',
+      due: 'Termin płatności',
+      button: 'Otwórz kartę rezerwacji (płatność QR)',
+      questions: 'Mają Państwo pytania? Odpowiemy pod adresem',
+      subject: overdue ? `Płatność po terminie — ${params.reference}` : `Przypomnienie o płatności do ${due} — ${params.reference}`,
+    },
+  };
+  const t = T[locale];
+
+  const html = layout(`
+    <h1 style="margin:0 0 8px;font-size:26px;font-weight:300;color:#0B1626;">${t.heading}</h1>
+    <p style="margin:0 0 28px;color:rgba(11,22,38,0.6);font-size:14px;line-height:1.6;">${t.intro}</p>
+
+    <table cellpadding="0" cellspacing="0" width="100%" style="margin-bottom:28px;">
+      ${row(t.stay, `${params.apartmentTitle}<br/><span style="color:rgba(11,22,38,0.5)">${fmtDate(params.checkIn, locale)} – ${fmtDate(params.checkOut, locale)}</span>`)}
+      ${row(t.recipient, params.bankName)}
+      ${row('IBAN', `<code style="font-size:13px;">${params.bankIban}</code>`)}
+      ${row(t.amount, `<strong>${amount}</strong>`)}
+      ${row(t.message, `<code style="font-size:13px;">${params.reference}</code>`)}
+      ${row(t.due, due)}
+    </table>
+
+    ${btn(cardUrl, t.button)}
+
+    ${divider()}
+    <p style="margin:0;color:rgba(11,22,38,0.35);font-size:11px;">
+      ${t.questions}
+      <a href="mailto:info@podzlatymnavrsim.cz" style="color:#C9A24D;">info@podzlatymnavrsim.cz</a>
+    </p>
+  `, locale);
+
+  return sendSafe({ from: FROM, to: params.guestEmail, subject: t.subject, html });
+}
+
+// ─── 5. Admin: Rezervace po splatnosti (DEC-046) ──────────────────
+export async function sendAdminPaymentOverdueEmail(params: {
+  bookingId: string;
+  guestName: string;
+  guestEmail: string;
+  apartmentTitle: string;
+  checkIn: string;
+  checkOut: string;
+  totalAmountCents: number;
+  currency?: string;
+  rateType: RateType;
+  rate: Pick<EmailRate, 'payNow' | 'paymentDueAt' | 'freeCancellationUntil'>;
+  reference: string;
+  fdmReservationCode?: string | null;
+}) {
+  const adminUrl = `${BASE_URL}/admin/rezervace/${params.bookingId}`;
+  const html = layout(`
+    <h1 style="margin:0 0 8px;font-size:24px;font-weight:300;color:#0B1626;">Rezervace po splatnosti</h1>
+    <p style="margin:0 0 28px;color:rgba(11,22,38,0.5);font-size:14px;line-height:1.6;">
+      Platba nedorazila do splatnosti (nebo ještě není v adminu potvrzená). Host dostal e-mail s upozorněním.
+      Zkontrolujte účet; pokud platba nepřišla, rezervaci zrušte v adminu i ve Front Desk Master — termín je tam dál blokovaný.
+    </p>
+    <table cellpadding="0" cellspacing="0" width="100%" style="margin-bottom:28px;">
+      ${row('Apartmán', params.apartmentTitle)}
+      ${row('Host', `${params.guestName}<br/><span style="color:rgba(11,22,38,0.5)">${params.guestEmail}</span>`)}
+      ${row('Termín', `${fmtDate(params.checkIn)} – ${fmtDate(params.checkOut)}`)}
+      ${row('Částka', fmtMoney(params.totalAmountCents, params.currency))}
+      ${row('Sazba', RATE_TEXTS.cs.name[params.rateType])}
+      ${row('Splatnost', dueLabel(params.rate, 'cs'))}
+      ${row('Reference', `<code>${params.reference}</code>`)}
+      ${params.fdmReservationCode ? row('FDM', params.fdmReservationCode) : ''}
+    </table>
+    ${btn(adminUrl, 'Otevřít v adminu')}
+  `);
+  return sendSafe({
+    from: FROM,
+    to: ADMIN_EMAIL,
+    subject: `Po splatnosti — ${params.apartmentTitle} (${params.reference})`,
     html,
   });
 }

@@ -2,6 +2,8 @@
  * Právní dokumenty webu — obchodní podmínky ubytování a zásady ochrany osobních údajů.
  * Ubytovatel a provozovatel webu: Echo Wave s.r.o. (zadal uživatel 3. 11. 2026, údaje z ARES).
  * Storno: zdarma do 14 dnů před příjezdem, později 100 %; poplatek z pobytu je v ceně (zadání 3. 11. 2026).
+ * Sazby od 8. 12. 2026 (DEC-046, lib/booking-engine/rates.ts): standardní (splatnost = konec bezplatného storna),
+ * nevratná (o X % levnější, do 24 h), last minute (příjezd do 14 dnů, do 24 h, nevratná), příjezd do 2 dnů jen osobně.
  * Provozní pravidla pobytu drží `stay-info.ts` — při změně tam uprav i tady.
  * Jazyky: cs + en + pl (rezervační proces, DEC-034).
  */
@@ -21,6 +23,8 @@ export const OPERATOR = {
 } as const;
 
 export const LEGAL_EFFECTIVE = { cs: '3. listopadu 2026', en: '3 November 2026', pl: '3 listopada 2026' } as const;
+/** Obchodní podmínky — změna 8. 12. 2026: sazby standardní / nevratná / last minute a splatnost (DEC-046). */
+export const TERMS_EFFECTIVE = { cs: '8. prosince 2026', en: '8 December 2026', pl: '8 grudnia 2026' } as const;
 /** Zásady ochrany osobních údajů — změna 13. 11. 2026: analytika se souhlasem (lišta cookies). */
 export const PRIVACY_EFFECTIVE = { cs: '13. listopadu 2026', en: '13 November 2026', pl: '13 listopada 2026' } as const;
 
@@ -51,7 +55,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
     tagline: 'Pronájem apartmánů',
     title: 'Obchodní podmínky',
     intro: `Tyto obchodní podmínky upravují ubytování v apartmánech Pod Zlatým návrším (${ACCOMMODATION}) rezervovaném přes web podzlatymnavrsim.cz.`,
-    effective: `Účinné od ${PRIVACY_EFFECTIVE.cs}`,
+    effective: `Účinné od ${TERMS_EFFECTIVE.cs}`,
     sections: [
       {
         title: 'Ubytovatel',
@@ -67,7 +71,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
           'Host vybere apartmán a termín, vyplní rezervační formulář a odešle ho. Odesláním formuláře host potvrzuje, že se s těmito podmínkami seznámil a souhlasí s nimi.',
           'Po odeslání dostane host e-mail s rekapitulací rezervace, cenou a platebními pokyny. Stejné údaje najde na své rezervační kartě.',
           'Smlouva o ubytování vzniká připsáním platby na účet ubytovatele. O přijetí platby a potvrzení rezervace host dostane e-mail.',
-          'Pokud host cenu neuhradí, ubytovatel může nepotvrzenou rezervaci zrušit.',
+          'Pokud host cenu neuhradí ve lhůtě splatnosti, ubytovatel může nepotvrzenou rezervaci zrušit.',
         ],
       },
       {
@@ -75,15 +79,20 @@ export const TERMS: Record<Locale, LegalDocument> = {
         items: [
           'Cena pobytu se řídí ceníkem platným v okamžiku rezervace a je uvedena v rezervaci včetně měny.',
           'Cena zahrnuje ubytování pro sjednaný počet osob, ložní prádlo, ručníky, parkování u domu, Wi-Fi a poplatek z pobytu.',
-          'Cenu host hradí předem bankovním převodem nebo QR platbou podle pokynů v potvrzení rezervace.',
+          'Cenu host hradí předem bankovním převodem nebo QR platbou podle pokynů v potvrzení rezervace. Splatnost se řídí sazbou, kterou host při rezervaci zvolí:',
+          'Standardní sazba (rezervace více než 14 dnů před příjezdem): celá cena je splatná nejpozději 14 dnů před dnem příjezdu.',
+          'Nevratná sazba (u vybraných apartmánů, rezervace více než 14 dnů před příjezdem): cena je o procento uvedené při rezervaci nižší než ve standardní sazbě a je splatná do 24 hodin od odeslání rezervace.',
+          'Last minute (rezervace 14 a méně dnů před příjezdem): cena podle ceníku, splatná do 24 hodin od odeslání rezervace.',
+          'Pobyt s příjezdem do 2 dnů od rezervace přes web rezervovat nelze, domluvíme ho s hostem e-mailem nebo telefonicky.',
           'Dětskou postýlku zapůjčíme na vyžádání za 10 € za pobyt. Domácí mazlíčci jsou vítáni za poplatek, dejte nám o nich prosím vědět předem.',
         ],
       },
       {
         title: 'Zrušení rezervace',
         items: [
-          'Host může rezervaci zrušit zdarma nejpozději 14 dnů před dnem příjezdu, a to e-mailem na info@podzlatymnavrsim.cz nebo odkazem na rezervační kartě. Uhrazenou cenu vrátíme bez zbytečného odkladu, nejpozději do 14 dnů od zrušení, na účet, ze kterého byla zaplacena.',
+          'Ve standardní sazbě může host rezervaci zrušit zdarma nejpozději 14 dnů před dnem příjezdu, a to e-mailem na info@podzlatymnavrsim.cz nebo odkazem na rezervační kartě. Uhrazenou cenu vrátíme bez zbytečného odkladu, nejpozději do 14 dnů od zrušení, na účet, ze kterého byla zaplacena.',
           'Při zrušení později než 14 dnů před příjezdem, při nenastoupení pobytu nebo při předčasném odjezdu se cena pobytu nevrací.',
+          'Rezervace v nevratné sazbě a v sazbě last minute jsou nevratné: při zrušení, nenastoupení pobytu nebo předčasném odjezdu se uhrazená cena nevrací a termín ani délku pobytu nelze měnit.',
           'Pokud ubytovatel nemůže ubytování poskytnout z důvodů, které nemohl ovlivnit (například havárie v apartmánu nebo zásah vyšší moci), nabídne hostovi jiný apartmán nebo termín, a pokud host nabídku nepřijme, vrátí mu celou uhrazenou cenu.',
           'Spotřebitel nemůže od smlouvy o ubytování odstoupit ve lhůtě 14 dnů bez udání důvodu, protože jde o službu poskytovanou ve sjednaném termínu (§ 1837 písm. j) občanského zákoníku). Bezplatné zrušení podle prvního bodu tím není dotčeno.',
         ],
@@ -135,7 +144,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
     tagline: 'Apartment rentals',
     title: 'Terms and conditions',
     intro: `These terms and conditions govern accommodation in the Pod Zlatým návrším apartments (${ACCOMMODATION}) booked through the podzlatymnavrsim.cz website.`,
-    effective: `Effective from ${PRIVACY_EFFECTIVE.en}`,
+    effective: `Effective from ${TERMS_EFFECTIVE.en}`,
     sections: [
       {
         title: 'Accommodation provider',
@@ -151,7 +160,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
           'The guest selects an apartment and dates, completes the booking form and submits it. By submitting the form, the guest confirms that they have read and agree to these terms.',
           'After submitting, the guest receives an e-mail with a summary of the booking, the price and payment instructions. The same details are available on their booking card.',
           'The accommodation contract is concluded when the payment is credited to the provider’s account. The guest receives an e-mail confirming receipt of payment and the booking.',
-          'If the guest does not pay the price, the provider may cancel the unconfirmed booking.',
+          'If the guest does not pay the price by the due date, the provider may cancel the unconfirmed booking.',
         ],
       },
       {
@@ -159,15 +168,20 @@ export const TERMS: Record<Locale, LegalDocument> = {
         items: [
           'The price of the stay follows the price list valid at the time of booking and is stated in the booking, including the currency.',
           'The price includes accommodation for the agreed number of guests, bed linen, towels, parking by the building, Wi-Fi and the local tourist tax.',
-          'The guest pays the price in advance by bank transfer or QR payment according to the instructions in the booking confirmation.',
+          'The guest pays the price in advance by bank transfer or QR payment according to the instructions in the booking confirmation. The due date depends on the rate the guest chooses when booking:',
+          'Standard rate (booked more than 14 days before arrival): the full price is due no later than 14 days before the day of arrival.',
+          'Non-refundable rate (selected apartments, booked more than 14 days before arrival): the price is lower than the standard rate by the percentage shown when booking and is due within 24 hours of submitting the booking.',
+          'Last minute (booked 14 days or less before arrival): price according to the price list, due within 24 hours of submitting the booking.',
+          'Stays with arrival within 2 days of booking cannot be booked on the website; we arrange them with the guest by e-mail or phone.',
           'A baby cot is available on request for €10 per stay. Pets are welcome for a fee; please let us know in advance.',
         ],
       },
       {
         title: 'Cancellation',
         items: [
-          'The guest may cancel the booking free of charge no later than 14 days before the day of arrival, by e-mail to info@podzlatymnavrsim.cz or via the link on the booking card. We will refund the amount paid without undue delay, within 14 days of cancellation at the latest, to the account from which it was paid.',
+          'At the standard rate, the guest may cancel the booking free of charge no later than 14 days before the day of arrival, by e-mail to info@podzlatymnavrsim.cz or via the link on the booking card. We will refund the amount paid without undue delay, within 14 days of cancellation at the latest, to the account from which it was paid.',
           'If the booking is cancelled later than 14 days before arrival, if the guest does not arrive, or if the guest leaves early, the price of the stay is not refunded.',
+          'Bookings at the non-refundable and last minute rates are non-refundable: in the event of cancellation, no-show or early departure the amount paid is not refunded, and the dates and length of stay cannot be changed.',
           'If the provider cannot provide the accommodation for reasons beyond its control (for example a technical failure in the apartment or force majeure), it will offer the guest another apartment or dates; if the guest declines, the full amount paid will be refunded.',
           'Consumers cannot withdraw from an accommodation contract within 14 days without giving a reason, as it is a service provided on agreed dates (Section 1837(j) of the Czech Civil Code). This does not affect free cancellation under the first point.',
         ],
@@ -219,7 +233,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
     tagline: 'Wynajem apartamentów',
     title: 'Regulamin',
     intro: `Niniejszy regulamin określa zasady zakwaterowania w apartamentach Pod Zlatým návrším (${ACCOMMODATION}) rezerwowanych przez stronę podzlatymnavrsim.cz.`,
-    effective: `Obowiązuje od ${PRIVACY_EFFECTIVE.pl}`,
+    effective: `Obowiązuje od ${TERMS_EFFECTIVE.pl}`,
     sections: [
       {
         title: 'Usługodawca',
@@ -235,7 +249,7 @@ export const TERMS: Record<Locale, LegalDocument> = {
           'Gość wybiera apartament i termin, wypełnia formularz rezerwacji i go wysyła. Wysyłając formularz, gość potwierdza, że zapoznał się z niniejszym regulaminem i go akceptuje.',
           'Po wysłaniu gość otrzymuje e-mail z podsumowaniem rezerwacji, ceną i instrukcjami płatności. Te same informacje znajdzie na swojej karcie rezerwacji.',
           'Umowa o zakwaterowanie zostaje zawarta z chwilą zaksięgowania płatności na koncie usługodawcy. Gość otrzymuje e-mail potwierdzający otrzymanie płatności i rezerwację.',
-          'Jeśli gość nie zapłaci ceny, usługodawca może anulować niepotwierdzoną rezerwację.',
+          'Jeśli gość nie zapłaci ceny w terminie płatności, usługodawca może anulować niepotwierdzoną rezerwację.',
         ],
       },
       {
@@ -243,15 +257,20 @@ export const TERMS: Record<Locale, LegalDocument> = {
         items: [
           'Cena pobytu wynika z cennika obowiązującego w chwili rezerwacji i jest podana w rezerwacji wraz z walutą.',
           'Cena obejmuje zakwaterowanie dla uzgodnionej liczby osób, pościel, ręczniki, parking przy budynku, Wi-Fi oraz opłatę miejscową.',
-          'Gość płaci z góry przelewem bankowym lub płatnością QR zgodnie z instrukcjami w potwierdzeniu rezerwacji.',
+          'Gość płaci z góry przelewem bankowym lub płatnością QR zgodnie z instrukcjami w potwierdzeniu rezerwacji. Termin płatności zależy od taryfy wybranej przy rezerwacji:',
+          'Taryfa standardowa (rezerwacja ponad 14 dni przed przyjazdem): cała cena jest płatna najpóźniej 14 dni przed dniem przyjazdu.',
+          'Taryfa bezzwrotna (wybrane apartamenty, rezerwacja ponad 14 dni przed przyjazdem): cena jest niższa od taryfy standardowej o procent podany przy rezerwacji i jest płatna w ciągu 24 godzin od wysłania rezerwacji.',
+          'Last minute (rezerwacja 14 dni lub mniej przed przyjazdem): cena według cennika, płatna w ciągu 24 godzin od wysłania rezerwacji.',
+          'Pobytu z przyjazdem w ciągu 2 dni od rezerwacji nie można zarezerwować przez stronę; ustalamy go z gościem e-mailem lub telefonicznie.',
           'Łóżeczko dziecięce udostępniamy na życzenie za 10 € za pobyt. Zwierzęta są mile widziane za opłatą, prosimy o wcześniejszą informację.',
         ],
       },
       {
         title: 'Anulowanie rezerwacji',
         items: [
-          'Gość może bezpłatnie anulować rezerwację najpóźniej 14 dni przed dniem przyjazdu, e-mailem na adres info@podzlatymnavrsim.cz lub przez odnośnik na karcie rezerwacji. Zapłaconą kwotę zwrócimy niezwłocznie, najpóźniej w ciągu 14 dni od anulowania, na konto, z którego została zapłacona.',
+          'W taryfie standardowej gość może bezpłatnie anulować rezerwację najpóźniej 14 dni przed dniem przyjazdu, e-mailem na adres info@podzlatymnavrsim.cz lub przez odnośnik na karcie rezerwacji. Zapłaconą kwotę zwrócimy niezwłocznie, najpóźniej w ciągu 14 dni od anulowania, na konto, z którego została zapłacona.',
           'W przypadku anulowania później niż 14 dni przed przyjazdem, nieprzybycia lub wcześniejszego wyjazdu cena pobytu nie podlega zwrotowi.',
+          'Rezerwacje w taryfie bezzwrotnej i last minute są bezzwrotne: w przypadku anulowania, nieprzybycia lub wcześniejszego wyjazdu zapłacona cena nie podlega zwrotowi, a terminu ani długości pobytu nie można zmienić.',
           'Jeśli usługodawca nie może zapewnić zakwaterowania z przyczyn od niego niezależnych (na przykład awaria w apartamencie lub siła wyższa), zaproponuje gościowi inny apartament lub termin, a jeśli gość odmówi, zwróci całą zapłaconą kwotę.',
           'Konsument nie może odstąpić od umowy o zakwaterowanie w ciągu 14 dni bez podania przyczyny, ponieważ jest to usługa świadczona w uzgodnionym terminie (§ 1837 lit. j) czeskiego kodeksu cywilnego). Nie wpływa to na bezpłatne anulowanie zgodnie z pierwszym punktem.',
         ],
@@ -310,7 +329,7 @@ export const PRIVACY: Record<Locale, LegalDocument> = {
     tagline: 'Ochrana soukromí',
     title: 'Zásady ochrany osobních údajů',
     intro: 'Vážíme si vaší důvěry. Na této stránce najdete, jaké osobní údaje o vás zpracováváme, proč, jak dlouho a jaká máte práva.',
-    effective: `Účinné od ${LEGAL_EFFECTIVE.cs}`,
+    effective: `Účinné od ${PRIVACY_EFFECTIVE.cs}`,
     sections: [
       {
         title: 'Správce',
@@ -374,7 +393,7 @@ export const PRIVACY: Record<Locale, LegalDocument> = {
     tagline: 'Privacy',
     title: 'Privacy policy',
     intro: 'We value your trust. This page explains what personal data we process about you, why, for how long and what rights you have.',
-    effective: `Effective from ${LEGAL_EFFECTIVE.en}`,
+    effective: `Effective from ${PRIVACY_EFFECTIVE.en}`,
     sections: [
       {
         title: 'Controller',
@@ -438,7 +457,7 @@ export const PRIVACY: Record<Locale, LegalDocument> = {
     tagline: 'Prywatność',
     title: 'Polityka prywatności',
     intro: 'Cenimy Państwa zaufanie. Na tej stronie wyjaśniamy, jakie dane osobowe przetwarzamy, w jakim celu, jak długo i jakie przysługują Państwu prawa.',
-    effective: `Obowiązuje od ${LEGAL_EFFECTIVE.pl}`,
+    effective: `Obowiązuje od ${PRIVACY_EFFECTIVE.pl}`,
     sections: [
       {
         title: 'Administrator',

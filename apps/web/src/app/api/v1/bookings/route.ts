@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
 import { checkAvailability } from '@/lib/booking-engine/availability';
-import { calculatePrice } from '@/lib/booking-engine/pricing';
+import { calculatePrice, getRateSettings } from '@/lib/booking-engine/pricing';
+import { isRateType, quoteRates, RATE_TEXTS } from '@/lib/booking-engine/rates';
 import { createBooking } from '@/lib/booking-engine/bookings';
 import { sendBookingReceivedEmail, sendAdminNewBookingEmail } from '@/lib/email';
 import { fdmGetAvailability, isFdmConfigured } from '@/lib/fdm/client';
@@ -130,6 +131,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Sazba (DEC-046): server znovu spočítá nabídku a vezme z ní zvolenou sazbu — cenu z klienta nebere
+    const quote = quoteRates(
+      price.breakdown.map((n) => ({ date: n.date, cents: n.pricePerNightCents })),
+      checkIn,
+      await getRateSettings(apartmentId)
+    );
+    if (quote.onlineClosed) {
+      return NextResponse.json({ error: RATE_TEXTS[locale].closedTitle }, { status: 409 });
+    }
+    const requestedRate = isRateType(body.rateType) ? body.rateType : null;
+    const offer = requestedRate ? quote.offers.find((o) => o.type === requestedRate) : quote.offers[0];
+    if (!offer) {
+      return NextResponse.json({ error: RATE_TEXTS[locale].unavailableRate }, { status: 409 });
+    }
+
     const avail = await checkAvailability(apartmentId, checkIn, checkOut);
     if (!avail.available) {
       return NextResponse.json({ error: e.notAvailable }, { status: 409 });
@@ -163,8 +179,9 @@ export async function POST(req: NextRequest) {
       lastName,
       email,
       phone: phone ?? '',
-      totalAmountCents: price.totalCents,
+      totalAmountCents: offer.totalCents,
       currency: price.currency,
+      rate: offer,
       fdmLinked,
       gdprConsent,
       language: locale,
@@ -200,8 +217,9 @@ export async function POST(req: NextRequest) {
         checkOut,
         nights: price.nights,
         guestsCount,
-        totalAmountCents: price.totalCents,
+        totalAmountCents: offer.totalCents,
         currency: price.currency,
+        rate: offer,
         confirmationToken: booking.confirmationToken,
         bankIban: BANK_IBAN,
         bankName: BANK_NAME,
@@ -217,8 +235,9 @@ export async function POST(req: NextRequest) {
         checkIn,
         checkOut,
         nights: price.nights,
-        totalAmountCents: price.totalCents,
+        totalAmountCents: offer.totalCents,
         currency: price.currency,
+        rate: offer,
         reference,
         fdmNote,
         guestLanguage: locale,

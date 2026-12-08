@@ -6,7 +6,8 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { getRentalApartmentsDB, localizeApartment, layoutLabel } from '@/lib/apartments';
-import { getFdmPriceFromMany } from '@/lib/booking-engine/pricing';
+import { getFdmPriceFromMany, type PriceFrom } from '@/lib/booking-engine/pricing';
+import { RATE_TEXTS } from '@/lib/booking-engine/rates';
 import { formatMoney } from '@/lib/booking-engine/money';
 import { getHeroImagesBySlugs } from '@/data/apartment-images';
 import { getRequestLocaleFull } from '@/lib/i18n-server';
@@ -156,7 +157,7 @@ export default async function RentalApartmentsPage() {
   const t = T[locale];
   // Cena „od" z Front Desk Master pro napojené apartmány (klíč = slug)
   const fdmPrices = await getFdmPriceFromMany(apartments.filter((a) => a.fdm_room_use_id).map((a) => a.id));
-  const priceFromBySlug: Record<string, { cents: number; currency: 'CZK' | 'EUR' } | undefined> = {};
+  const priceFromBySlug: Record<string, PriceFrom | undefined> = {};
   for (const a of apartments) priceFromBySlug[a.slug] = fdmPrices[a.id];
   const heroImages = await getHeroImagesBySlugs(apartments.map((a) => a.slug));
 
@@ -281,9 +282,12 @@ export default async function RentalApartmentsPage() {
                         {priceFromBySlug[apt.slug] ? (
                           <>
                             <p className="text-2xl font-light text-navy">
-                              {t.from} {formatMoney(priceFromBySlug[apt.slug]!.cents, priceFromBySlug[apt.slug]!.currency, locale)}
+                              {t.from} {formatMoney(priceFromBySlug[apt.slug]!.nonrefundableCents ?? priceFromBySlug[apt.slug]!.cents, priceFromBySlug[apt.slug]!.currency, locale)}
                             </p>
-                            <p className="text-xs text-navy/40">{t.perNight}</p>
+                            <p className="text-xs text-navy/40">
+                              {t.perNight}
+                              {priceFromBySlug[apt.slug]!.nonrefundableCents != null && ` · ${RATE_TEXTS[locale].nonrefundableFrom}`}
+                            </p>
                           </>
                         ) : apt.base_price_cents ? (
                           <>

@@ -7,6 +7,7 @@ import { BookingForm } from './booking-form';
 import { useLanguage } from '@/components/providers/language-provider';
 import type { Locale } from '@/lib/i18n';
 import { nightsLabel } from '@/lib/booking-engine/dates';
+import { RATE_TEXTS, type RateType } from '@/lib/booking-engine/rates';
 
 type Step = 'calendar' | 'form';
 
@@ -19,6 +20,8 @@ interface Props {
   basePricePerNight: number;
   /** Měna ceny „od“ — CZK (lokální ceník) nebo EUR (Front Desk Master) */
   currency?: 'CZK' | 'EUR';
+  /** Cena „od“ nevratné sazby (celé jednotky měny), když ji apartmán nabízí (DEC-046) */
+  nonrefundablePricePerNight?: number;
   /** Předvyplněný termín z hledání /volne-terminy */
   initialCheckIn?: string;
   initialCheckOut?: string;
@@ -86,13 +89,20 @@ function nights(a: string, b: string) {
   return Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
 }
 
-export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePricePerNight, currency = 'CZK', initialCheckIn, initialCheckOut }: Props) {
+export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePricePerNight, currency = 'CZK', nonrefundablePricePerNight, initialCheckIn, initialCheckOut }: Props) {
   const [step, setStep]         = useState<Step>('calendar');
   const [checkIn, setCheckIn]   = useState<string | null>(initialCheckIn ?? null);
   const [checkOut, setCheckOut] = useState<string | null>(initialCheckOut ?? null);
   const [error, setError]       = useState<string | null>(null);
+  const [rateType, setRateType] = useState<RateType | null>(null);
+  const [closed, setClosed]     = useState(false);
   const { locale } = useLanguage();
   const t = TEXTS[locale];
+  const rt = RATE_TEXTS[locale];
+  const currencyLabel = currency === 'EUR' ? '€' : locale === 'pl' ? 'CZK' : 'Kč';
+  // Nevratná sazba je levnější → „od“ ukazuje ji, standardní cena pod ní (DEC-046)
+  const showNonrefundable = !!nonrefundablePricePerNight && nonrefundablePricePerNight < basePricePerNight;
+  const headlinePrice = showNonrefundable ? nonrefundablePricePerNight! : basePricePerNight;
 
   // Po přepnutí kalendář ↔ formulář vrátit pohled na začátek widgetu,
   // jinak na mobilu host zůstane uprostřed formuláře (kalendář je vyšší).
@@ -118,7 +128,7 @@ export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePrice
     window.location.href = `/rezervace/${token}`;
   }
 
-  function reset() { setCheckIn(null); setCheckOut(null); setError(null); setStep('calendar'); }
+  function reset() { setCheckIn(null); setCheckOut(null); setError(null); setRateType(null); setClosed(false); setStep('calendar'); }
 
   const hasRange  = checkIn && checkOut;
   const validRange = hasRange && nights(checkIn!, checkOut!) >= MIN_NIGHTS;
@@ -132,10 +142,15 @@ export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePrice
         <p className="text-[#C9A24D] text-[10px] tracking-[0.18em] uppercase mb-2">{t.rentFrom}</p>
         <div className="flex items-baseline gap-2">
           <span className="text-[2.2rem] font-light text-white leading-none">
-            {basePricePerNight.toLocaleString(NUM_LOCALE[locale])}
+            {headlinePrice.toLocaleString(NUM_LOCALE[locale])}
           </span>
-          <span className="text-white/40 text-sm">{currency === 'EUR' ? '€' : locale === 'pl' ? 'CZK' : 'Kč'} / {t.perNight}</span>
+          <span className="text-white/40 text-sm">{currencyLabel} / {t.perNight}</span>
         </div>
+        {showNonrefundable && (
+          <p className="text-white/50 text-[11px] mt-1.5">
+            {rt.nonrefundableFrom} · {rt.standardFrom(`${basePricePerNight.toLocaleString(NUM_LOCALE[locale])} ${currencyLabel}`)}
+          </p>
+        )}
         <p className="text-white/25 text-[11px] mt-1.5">{t.seasonal}</p>
       </div>
 
@@ -175,7 +190,11 @@ export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePrice
                   apartmentSlug={apartmentSlug}
                   checkIn={checkIn!}
                   checkOut={checkOut!}
+                  selectedRate={rateType}
+                  onSelectRate={setRateType}
+                  onClosedChange={setClosed}
                 />
+                {!closed && rateType && (
                 <div className="flex gap-2">
                   <button
                     onClick={reset}
@@ -190,6 +209,7 @@ export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePrice
                     {t.book}
                   </button>
                 </div>
+                )}
               </div>
             )}
           </div>
@@ -220,6 +240,7 @@ export function BookingWidget({ apartmentId, apartmentSlug, maxGuests, basePrice
               maxGuests={maxGuests}
               checkIn={checkIn}
               checkOut={checkOut}
+              rateType={rateType}
               onSuccess={handleSuccess}
               onError={(msg) => { setError(msg); setStep('calendar'); }}
             />

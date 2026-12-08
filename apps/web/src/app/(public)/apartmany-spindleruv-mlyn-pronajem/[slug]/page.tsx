@@ -170,7 +170,12 @@ export default async function RentalApartmentDetailPage({ params, searchParams }
   // Cena „od": Front Desk Master (EUR), jinak lokální base_price (CZK)
   const fdmPriceFrom = apt.fdm_room_use_id ? await getFdmPriceFrom(apt.id) : null;
   const priceFrom = fdmPriceFrom
-    ? { amount: Math.round(fdmPriceFrom.cents / 100), currency: fdmPriceFrom.currency }
+    ? {
+        amount: Math.round(fdmPriceFrom.cents / 100),
+        currency: fdmPriceFrom.currency,
+        // Nevratná sazba (DEC-046) — widget ji ukáže jako „od“ se standardní cenou pod ní
+        nonrefundableAmount: fdmPriceFrom.nonrefundableCents != null ? Math.round(fdmPriceFrom.nonrefundableCents / 100) : undefined,
+      }
     : apt.base_price_cents
       ? { amount: Math.round(apt.base_price_cents / 100), currency: 'CZK' as const }
       : null;
@@ -282,6 +287,7 @@ export default async function RentalApartmentDetailPage({ params, searchParams }
                   maxGuests={apt.max_guests ?? 4}
                   basePricePerNight={priceFrom?.amount ?? 0}
                   currency={priceFrom?.currency ?? 'CZK'}
+                  nonrefundablePricePerNight={priceFrom && 'nonrefundableAmount' in priceFrom ? priceFrom.nonrefundableAmount : undefined}
                   initialCheckIn={stay?.checkIn}
                   initialCheckOut={stay?.checkOut}
                 />

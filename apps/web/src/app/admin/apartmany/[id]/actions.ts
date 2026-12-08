@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { isAdminAuthenticated } from '@/lib/admin-auth';
 import { createSupabaseAdminClient } from '@/lib/supabase-server';
+import { logCoopAudit } from '@/lib/coop';
 
 function revalidate(id: string) {
   revalidatePath(`/admin/apartmany/${id}`);
@@ -56,6 +57,46 @@ export async function updateApartmentInfo(id: string, formData: FormData) {
     return { ok: false, error: error.message.includes('fdm_room_use_id') ? 'Tento FDM typ pokoje už má jiný apartmán' : error.message };
   }
   revalidate(id);
+  return { ok: true };
+}
+
+/** Sazby (DEC-046): nevratná sazba zapnout/vypnout + o kolik % je levnější než standardní */
+export async function updateApartmentRates(
+  id: string,
+  input: { nonrefundableEnabled: boolean; nonrefundableDiscountPct: number }
+): Promise<{ ok: boolean; error?: string }> {
+  if (!await isAdminAuthenticated()) return { ok: false, error: 'Neautorizováno' };
+
+  const pct = Math.round(Number(input.nonrefundableDiscountPct) * 10) / 10;
+  if (!Number.isFinite(pct) || pct < 1 || pct > 50) {
+    return { ok: false, error: 'Sleva musí být mezi 1 a 50 %' };
+  }
+
+  const supabase = createSupabaseAdminClient();
+  const { data: before } = await supabase
+    .from('apartments')
+    .select('slug, nonrefundable_enabled, nonrefundable_discount_pct')
+    .eq('id', id)
+    .maybeSingle();
+  if (!before) return { ok: false, error: 'Apartmán nenalezen' };
+
+  const next = { nonrefundable_enabled: !!input.nonrefundableEnabled, nonrefundable_discount_pct: pct };
+  const { error } = await supabase.from('apartments').update(next).eq('id', id);
+  if (error) return { ok: false, error: error.message };
+
+  await logCoopAudit({
+    table: 'apartments',
+    recordId: id,
+    action: 'update_rates',
+    oldData: { nonrefundable_enabled: before.nonrefundable_enabled, nonrefundable_discount_pct: before.nonrefundable_discount_pct },
+    newData: next,
+  });
+
+  revalidate(id);
+  // Cena „od“ na webu
+  revalidatePath('/');
+  revalidatePath('/apartmany-spindleruv-mlyn-pronajem');
+  revalidatePath(`/apartmany-spindleruv-mlyn-pronajem/${before.slug}`);
   return { ok: true };
 }
 
